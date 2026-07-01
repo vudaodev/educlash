@@ -72,7 +72,7 @@ describe('App routing', () => {
     mockAuth.hasProfile = true;
     renderApp('/play');
     await waitFor(() => {
-      expect(screen.getByText('Upload materials, generate quizzes, and challenge friends.')).toBeInTheDocument();
+      expect(screen.getByText('Challenge a Friend')).toBeInTheDocument();
     });
   });
 
@@ -81,7 +81,7 @@ describe('App routing', () => {
     mockAuth.hasProfile = true;
     renderApp('/nonexistent');
     await waitFor(() => {
-      expect(screen.getByText('Upload materials, generate quizzes, and challenge friends.')).toBeInTheDocument();
+      expect(screen.getByText('Challenge a Friend')).toBeInTheDocument();
     });
   });
 

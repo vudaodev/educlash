@@ -7,7 +7,9 @@
       "Bash(npm run build:*)",
       "Bash(lsof:*)",
       "Bash(xargs kill -9:*)",
-      "Bash(npm run dev:*)"
+      "Bash(npm run dev:*)",
+      "Bash(npx vitest *)",
+      "Bash(perl -0pi -e 's/const \\\\{ container \\\\} = render\\\\\\(<ProfilePage \\\\/>\\\\\\);/const { container } = renderProfile\\(\\);/g; s/\\(?<!= \\)render\\\\\\(<ProfilePage \\\\/>\\\\\\);/renderProfile\\(\\);/g' src/pages/ProfilePage.test.tsx)"
     ]
   }
 }

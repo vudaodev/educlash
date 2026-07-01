@@ -64,12 +64,11 @@ describe('UploadMaterialModal', () => {
 
   it('shows tabs for upload methods (file upload and paste text)', () => {
     renderModal();
-    // Should have tab-like options for file vs text
     expect(
-      screen.getByText(/file/i) || screen.getByText(/upload/i)
+      screen.getByRole('tab', { name: /upload file/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/text/i) || screen.getByText(/paste/i)
+      screen.getByRole('tab', { name: /paste text/i })
     ).toBeInTheDocument();
   });
 
@@ -123,14 +122,10 @@ describe('UploadMaterialModal', () => {
     const user = userEvent.setup();
     renderModal();
 
-    // Switch to text/paste tab
-    const textTab = screen.getByText(/text|paste/i);
-    await user.click(textTab);
+    // Switch to the paste-text tab
+    await user.click(screen.getByRole('tab', { name: /paste text/i }));
 
-    expect(
-      screen.getByRole('textbox') ||
-      document.querySelector('textarea')
-    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toBeInTheDocument();
   });
 
   it('calls createMaterial mutation on submit', async () => {
@@ -138,15 +133,14 @@ describe('UploadMaterialModal', () => {
     mockMutate.mockResolvedValue(undefined);
     renderModal();
 
-    // Switch to text tab and enter text
-    const textTab = screen.getByText(/text|paste/i);
-    await user.click(textTab);
+    // Switch to the paste-text tab and enter text
+    await user.click(screen.getByRole('tab', { name: /paste text/i }));
 
-    const textarea = screen.getByRole('textbox') || document.querySelector('textarea')!;
+    const textarea = screen.getByRole('textbox');
     await user.type(textarea, 'My lecture notes');
 
-    // Fill in title
-    const titleInput = screen.getByLabelText(/title/i) || screen.getByPlaceholderText(/title/i);
+    // Title input appears once text has been entered
+    const titleInput = screen.getByLabelText(/title/i);
     await user.type(titleInput, 'Test Material');
 
     // Submit

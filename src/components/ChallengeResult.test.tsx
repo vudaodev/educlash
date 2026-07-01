@@ -2,32 +2,21 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ChallengeResult } from './ChallengeResult';
 
-vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'user-123' } }),
-}));
-
-const mockChallenge = {
-  id: 'ch-1',
-  challenger_id: 'user-123',
-  challenged_id: 'user-456',
-  quiz_id: 'quiz-1',
-  status: 'completed' as const,
-  winner_id: 'user-123',
-  created_at: '2026-02-20T10:00:00Z',
-  expires_at: '2026-02-21T10:00:00Z',
-  challenger: { username: 'me' },
-  challenged: { username: 'bob' },
-  quiz: { title: 'CS101 Quiz' },
-  attempts: [
-    { user_id: 'user-123', score: 8, time_taken_seconds: 120 },
-    { user_id: 'user-456', score: 6, time_taken_seconds: 150 },
-  ],
+const baseProps = {
+  winnerId: 'user-123',
+  currentUserId: 'user-123',
+  myScore: 80,
+  opponentScore: 60,
+  myTime: 120,
+  opponentTime: 150,
+  opponentName: 'bob',
+  xpEarned: 25,
 };
 
-function renderResult(challenge = mockChallenge) {
+function renderResult(props = baseProps) {
   return render(
     <MemoryRouter>
-      <ChallengeResult challenge={challenge} />
+      <ChallengeResult {...props} />
     </MemoryRouter>
   );
 }
@@ -35,27 +24,29 @@ function renderResult(challenge = mockChallenge) {
 describe('ChallengeResult', () => {
   it('displays both players scores', () => {
     renderResult();
-    expect(screen.getByText(/8/)).toBeInTheDocument();
-    expect(screen.getByText(/6/)).toBeInTheDocument();
+    expect(screen.getByText('80%')).toBeInTheDocument();
+    expect(screen.getByText('60%')).toBeInTheDocument();
   });
 
-  it('shows winner banner', () => {
+  it('shows the winner banner for the current user', () => {
     renderResult();
-    expect(
-      screen.getByText(/win|victory|won/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/you won/i)).toBeInTheDocument();
+  });
+
+  it('shows a losing banner when the opponent won', () => {
+    renderResult({ ...baseProps, winnerId: 'user-456' });
+    expect(screen.getByText(/you lost/i)).toBeInTheDocument();
   });
 
   it('shows XP earned', () => {
     renderResult();
-    // Winner gets +25 XP
-    expect(screen.getByText(/25.*xp|xp.*25/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+25 XP/i)).toBeInTheDocument();
   });
 
-  it('shows a rematch CTA', () => {
+  it('shows a back-to-play CTA', () => {
     renderResult();
     expect(
-      screen.getByRole('button', { name: /rematch/i })
+      screen.getByRole('button', { name: /back to play/i })
     ).toBeInTheDocument();
   });
 });
