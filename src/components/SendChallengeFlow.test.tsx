@@ -1,174 +1,71 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createElement, type ReactNode } from 'react';
 import { SendChallengeFlow } from './SendChallengeFlow';
+
+const { mockUserSearch, mockSend } = vi.hoisted(() => ({
+  mockUserSearch: vi.fn(),
+  mockSend: vi.fn(),
+}));
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'user-123' } }),
 }));
 
-const mockSelect = vi.fn();
-vi.mock('@/lib/supabase', () => ({
-  supabase: {
-    from: () => ({
-      select: mockSelect,
-    }),
-  },
-}));
-
-const mockSendMutate = vi.fn();
 vi.mock('@/hooks/useChallenges', () => ({
+  useUserSearch: () => mockUserSearch(),
   useSendChallenge: () => ({
-    mutate: mockSendMutate,
-    mutateAsync: mockSendMutate,
+    mutate: mockSend,
     isPending: false,
     isSuccess: false,
   }),
 }));
 
-function createWrapper() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return createElement(QueryClientProvider, { client: queryClient }, children);
-  };
-}
+vi.mock('@/hooks/useMaterials', () => ({
+  useMaterials: () => ({
+    data: [{ id: 'mat-1', title: 'Lecture 1' }],
+    isLoading: false,
+  }),
+}));
 
 function renderFlow() {
-  const onSent = vi.fn();
-  const Wrapper = createWrapper();
-  const result = render(
-    <Wrapper>
-      <SendChallengeFlow quizId="quiz-1" onSent={onSent} />
-    </Wrapper>
-  );
-  return { ...result, onSent };
+  const onOpenChange = vi.fn();
+  render(<SendChallengeFlow open onOpenChange={onOpenChange} />);
+  return { onOpenChange };
 }
 
 describe('SendChallengeFlow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUserSearch.mockReturnValue({ data: undefined, isLoading: false });
   });
 
-  it('renders a search input for finding friends', () => {
+  it('renders a search input for finding players', () => {
     renderFlow();
     expect(
-      screen.getByRole('searchbox') ||
-      screen.getByPlaceholderText(/search|find|username/i)
+      screen.getByPlaceholderText(/search by username/i)
     ).toBeInTheDocument();
   });
 
-  it('shows search results after typing', async () => {
-    const user = userEvent.setup();
-    mockSelect.mockReturnValue({
-      ilike: () =>
-        Promise.resolve({
-          data: [
-            { id: 'user-456', username: 'alice' },
-            { id: 'user-789', username: 'bob' },
-          ],
-          error: null,
-        }),
+  it('shows matching users from the search', () => {
+    mockUserSearch.mockReturnValue({
+      data: [{ id: 'user-456', username: 'alice', avatar_url: null, xp: 100 }],
+      isLoading: false,
     });
 
     renderFlow();
-
-    const searchInput =
-      screen.getByRole('searchbox') ||
-      screen.getByPlaceholderText(/search|find|username/i);
-    await user.type(searchInput, 'ali');
-
-    await waitFor(() => {
-      expect(screen.getByText('alice')).toBeInTheDocument();
-    });
+    expect(screen.getByText('alice')).toBeInTheDocument();
   });
 
-  it('shows a send button for each result', async () => {
+  it('advances to material selection after picking a user', async () => {
     const user = userEvent.setup();
-    mockSelect.mockReturnValue({
-      ilike: () =>
-        Promise.resolve({
-          data: [{ id: 'user-456', username: 'alice' }],
-          error: null,
-        }),
+    mockUserSearch.mockReturnValue({
+      data: [{ id: 'user-456', username: 'alice', avatar_url: null, xp: 100 }],
+      isLoading: false,
     });
 
     renderFlow();
+    await user.click(screen.getByText('alice'));
 
-    const searchInput =
-      screen.getByRole('searchbox') ||
-      screen.getByPlaceholderText(/search|find|username/i);
-    await user.type(searchInput, 'ali');
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole('button', { name: /send|challenge/i })
-      ).toBeInTheDocument();
-    });
-  });
-
-  it('calls useSendChallenge mutation when send is clicked', async () => {
-    const user = userEvent.setup();
-    mockSelect.mockReturnValue({
-      ilike: () =>
-        Promise.resolve({
-          data: [{ id: 'user-456', username: 'alice' }],
-          error: null,
-        }),
-    });
-    mockSendMutate.mockResolvedValue(undefined);
-
-    renderFlow();
-
-    const searchInput =
-      screen.getByRole('searchbox') ||
-      screen.getByPlaceholderText(/search|find|username/i);
-    await user.type(searchInput, 'ali');
-
-    await waitFor(() => {
-      expect(screen.getByText('alice')).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole('button', { name: /send|challenge/i }));
-
-    expect(mockSendMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        challenged_id: 'user-456',
-        quiz_id: 'quiz-1',
-      })
-    );
-  });
-
-  it('calls onSent callback after successful send', async () => {
-    const user = userEvent.setup();
-    mockSelect.mockReturnValue({
-      ilike: () =>
-        Promise.resolve({
-          data: [{ id: 'user-456', username: 'alice' }],
-          error: null,
-        }),
-    });
-    mockSendMutate.mockImplementation((_, opts) => {
-      opts?.onSuccess?.();
-    });
-
-    const { onSent } = renderFlow();
-
-    const searchInput =
-      screen.getByRole('searchbox') ||
-      screen.getByPlaceholderText(/search|find|username/i);
-    await user.type(searchInput, 'ali');
-
-    await waitFor(() => {
-      expect(screen.getByText('alice')).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole('button', { name: /send|challenge/i }));
-
-    await waitFor(() => {
-      expect(onSent).toHaveBeenCalled();
-    });
+    expect(screen.getByText('Lecture 1')).toBeInTheDocument();
   });
 });

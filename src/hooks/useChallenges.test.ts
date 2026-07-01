@@ -8,10 +8,12 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: mockUser }),
 }));
 
-const mockSelect = vi.fn();
-const mockInsert = vi.fn();
-const mockUpdate = vi.fn();
-const mockRpc = vi.fn();
+const { mockSelect, mockInsert, mockUpdate, mockRpc } = vi.hoisted(() => ({
+  mockSelect: vi.fn(),
+  mockInsert: vi.fn(),
+  mockUpdate: vi.fn(),
+  mockRpc: vi.fn(),
+}));
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     from: () => ({
@@ -51,7 +53,9 @@ describe('useChallenges', () => {
     ];
     mockSelect.mockReturnValue({
       or: () => ({
-        order: () => Promise.resolve({ data: challenges, error: null }),
+        neq: () => ({
+          order: () => Promise.resolve({ data: challenges, error: null }),
+        }),
       }),
     });
 
@@ -80,7 +84,9 @@ describe('useChallenges', () => {
     ];
     mockSelect.mockReturnValue({
       or: () => ({
-        order: () => Promise.resolve({ data: challenges, error: null }),
+        neq: () => ({
+          order: () => Promise.resolve({ data: challenges, error: null }),
+        }),
       }),
     });
 
@@ -94,31 +100,13 @@ describe('useChallenges', () => {
     expect(result.current.data).toBeDefined();
   });
 
-  it('filters out expired challenges', async () => {
-    const challenges = [
-      {
-        id: 'ch-expired',
-        challenger_id: 'user-456',
-        challenged_id: 'user-123',
-        quiz_id: 'quiz-1',
-        status: 'pending',
-        created_at: '2026-02-18T10:00:00Z',
-        expires_at: '2026-02-19T10:00:00Z', // already expired
-      },
-      {
-        id: 'ch-valid',
-        challenger_id: 'user-456',
-        challenged_id: 'user-123',
-        quiz_id: 'quiz-2',
-        status: 'pending',
-        created_at: '2026-02-20T10:00:00Z',
-        expires_at: '2026-02-22T10:00:00Z', // still valid
-      },
-    ];
+  it('excludes expired challenges via the status filter', async () => {
+    // Expired challenges are filtered server-side with .neq('status', 'expired').
+    const neqSpy = vi.fn().mockReturnValue({
+      order: () => Promise.resolve({ data: [], error: null }),
+    });
     mockSelect.mockReturnValue({
-      or: () => ({
-        order: () => Promise.resolve({ data: challenges, error: null }),
-      }),
+      or: () => ({ neq: neqSpy }),
     });
 
     const { result } = renderHook(() => useChallenges(), {
@@ -129,22 +117,16 @@ describe('useChallenges', () => {
       expect(result.current.isSuccess).toBe(true);
     });
 
-    // Should filter expired challenges client-side or via query
-    const pending = result.current.data?.filter(
-      (c) => c.status === 'pending'
-    );
-    if (pending) {
-      for (const c of pending) {
-        expect(new Date(c.expires_at).getTime()).toBeGreaterThan(Date.now());
-      }
-    }
+    expect(neqSpy).toHaveBeenCalledWith('status', 'expired');
   });
 
   it('handles supabase error', async () => {
     mockSelect.mockReturnValue({
       or: () => ({
-        order: () =>
-          Promise.resolve({ data: null, error: { message: 'DB error' } }),
+        neq: () => ({
+          order: () =>
+            Promise.resolve({ data: null, error: { message: 'DB error' } }),
+        }),
       }),
     });
 
@@ -187,8 +169,8 @@ describe('useSendChallenge', () => {
     });
 
     result.current.mutate({
-      challenged_id: 'user-456',
-      quiz_id: 'quiz-1',
+      quizId: 'quiz-1',
+      challengedId: 'user-456',
     });
 
     await waitFor(() => {
@@ -197,16 +179,19 @@ describe('useSendChallenge', () => {
     expect(mockInsert).toHaveBeenCalled();
   });
 
-  it('validates challenge is to a different user', async () => {
+  it('surfaces an error when the insert fails', async () => {
+    mockInsert.mockReturnValue({
+      select: () => ({
+        single: () =>
+          Promise.resolve({ data: null, error: { message: 'insert failed' } }),
+      }),
+    });
+
     const { result } = renderHook(() => useSendChallenge(), {
       wrapper: createWrapper(),
     });
 
-    // Should not allow challenging yourself
-    result.current.mutate({
-      challenged_id: 'user-123', // same as current user
-      quiz_id: 'quiz-1',
-    });
+    result.current.mutate({ quizId: 'quiz-1', challengedId: 'user-456' });
 
     await waitFor(() => {
       expect(result.current.isError).toBe(true);

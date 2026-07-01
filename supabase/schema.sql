@@ -488,6 +488,17 @@ BEGIN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
 
+  -- Guard against double-submission to the same challenge. Backed by the
+  -- partial unique index quiz_attempts_one_per_challenge (migration 0002);
+  -- this returns a clean result instead of a raw constraint error and
+  -- avoids awarding XP twice.
+  IF p_challenge_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM quiz_attempts
+    WHERE challenge_id = p_challenge_id AND user_id = v_user_id
+  ) THEN
+    RETURN jsonb_build_object('already_submitted', true);
+  END IF;
+
   -- Score the answers
   FOR v_q IN
     SELECT correct_option_index FROM questions
